@@ -119,7 +119,7 @@ io.on('connection', (socket) => {
 
                     // If the user is the creator, mark the game for removal
                     if (isCreator) {
-                        console.log('i an creator');
+                        console.log('i am creator');
                         
                         gameToRemove = game.id;
                     }
@@ -132,22 +132,28 @@ io.on('connection', (socket) => {
         if (gameToRemove) {
             console.log('i am here');
 
-            // Remove the game from the list of games
-            game = games.filter(game => game.id !== gameToRemove);
-        
+            // Find the game to remove
+            const game = games.find(g => g.id === gameToRemove);
+
             // Notify all players in the game
-            for (const playerId of game.players) {
-                const playerSocket = io.sockets.sockets.get(playerId);
-                if (playerSocket) {
-                    playerSocket.emit('game removed', {
-                        message: 'The game has been disbanded because the creator left.',
-                        gameId: gameToRemove
-                    });
+            if (game) {
+                for (const playerId of game.players) {  
+                    const playerSocket = io.sockets.sockets.get(playerId);
+                    if (playerSocket) {
+                        playerSocket.emit('game removed', {
+                            message: 'The game has been disbanded because the creator left.',
+                            gameId: gameToRemove
+                        });
+                    }
                 }
             }
-        
+
+            // Remove the game from the list of games
+            games = games.filter(game => game.id !== gameToRemove);
+
             console.log(`Game ${gameToRemove} has been removed because the creator disconnected.`);
         }
+
         delete onlineUsers[socket.id];
         
         io.emit('update game list', games);
