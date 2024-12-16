@@ -5,28 +5,96 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Uno Game</title>
     <link rel="stylesheet" href="/styles.css">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+        }
+        #game-container {
+            margin: 20px;
+        }
+
+        #status {
+            margin-bottom: 10px;
+        }
+
+        #discard-pile, #draw-pile {
+            display: inline-block;
+            vertical-align: top;
+            margin: 10px;
+            width: 100px;
+            height: 150px;
+            border: 2px solid #333;
+            border-radius: 5px;
+            text-align: center;
+            padding-top: 50px;
+            font-size: 18px;
+        }
+
+        #player-cards {
+            margin-top: 20px;
+        }
+
+        .card-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .card {
+            width: 50px;
+            height: 80px;
+            border: 1px solid #000;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        #game-controls {
+            margin-top: 20px;
+        }
+
+        #game-controls button {
+            margin-right: 10px;
+        }
+
+        .blue { color: blue; }
+        .red { color: red; }
+        .green { color: green; }
+        .yellow { color: goldenrod; }
+
+    </style>
 </head>
 <body>
     <div id="game-container">
-        <div id="game-board">
-            <div id="discard-pile"></div>
-            <div id="draw-pile"></div>
+        <h1>UNO Game</h1>
+        <div id="status">
+            <p id="current-turn-indicator">Waiting for game to start...</p>
         </div>
-        <!-- <div id="player-hand">
-            <h2>Your Cards</h2>
-            <div id="cards-container"></div>
-        </div> -->
-        <div id="player-cards" class="card-container"></div>
+
+        <div id="game-board">
+            <div id="discard-pile">
+                <!-- The top discard card will be displayed here -->
+            </div>
+            <!-- Optionally, you can display how many cards remain in draw pile -->
+            <div id="draw-pile">
+                <!-- A representation of the draw pile could go here -->
+            </div>
+        </div>
+
+        <div id="player-cards" class="card-container">
+            <!-- Player's cards will be displayed here once 'initial hand' event is received -->
+        </div>
 
         <div id="game-controls">
-            <button id="draw-card-btn">Draw Card</button>
+            <button id="draw-card-btn" disabled>Draw Card</button>
             <button id="play-card-btn" disabled>Play Card</button>
         </div>
     </div>
+
     <script src="/socket.io/socket.io.js"></script>
-
     <script src="/game.js"></script>
-
-    <!-- <script src="game.js"></script> -->
 </body>
 </html>

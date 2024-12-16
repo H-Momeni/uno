@@ -186,32 +186,7 @@ io.on('connection', (socket) => {
         io.emit('update game list', games);
     });
 
-    // Assuming onlinegames is an array accessible in this scope
-    socket.on('creat playboard', ({ idgame }) => {
-        console.log(`${socket.id} connected with game ID: ${idgame}`);
-        
-        // Check if the game already exists
-        let game = onlinegames.find(g => g.id === idgame);
-
-        if (game) {
-            // Game already exists, just add the new player's socket ID
-            game.players.push(socket.id);
-            console.log('Online game updated:', onlinegames);
-        } else {
-            // Create a new game since it doesn't exist yet
-            const onlinegame = {
-                id: idgame,
-                name: `OnlineGame-${onlinegames.length + 1}`,
-                players: [socket.id],
-            };
-            onlinegames.push(onlinegame);
-            console.log('New online game created:', onlinegames);
-        }
-
-        // If you want, you can emit the updated game list to all clients
-        // io.emit('Online game list', onlinegames);
-    });
-
+   
 
     // Handle join game requests
     socket.on('join game request', ({ gameId }) => {
@@ -249,64 +224,121 @@ io.on('connection', (socket) => {
     });
 
 
-    function createDeck() {
-        const colors = ['red', 'blue', 'yellow', 'green'];
-        const numbers = Array.from({ length: 10 }, (_, i) => i);
-        const actions = ['skip', 'reverse', 'draw2'];
-        const wilds = ['wild', 'wilddraw4'];
     
-        let deck = [];
+    // A function to create a full UNO deck of 108 cards
+    function createUnoDeck() {
+        const colors = ['red', 'green', 'blue', 'yellow'];
+        const deck = [];
     
-        // Add colored cards
-        colors.forEach(color => {
-            numbers.forEach(num => {
-                deck.push({ color, value: num });
-                if (num !== 0) deck.push({ color, value: num }); // Duplicate non-zero numbers
-            });
-            actions.forEach(action => {
-                deck.push({ color, value: action });
-                deck.push({ color, value: action }); // Duplicate actions
-            });
-        });
-    
-        // Add wild cards
-        wilds.forEach(wild => {
-            for (let i = 0; i < 4; i++) {
-                deck.push({ color: null, value: wild });
-            }
-        });
-    
-        return deck;
-    }
-    
-    function shuffleDeck(deck) {
-        for (let i = deck.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [deck[i], deck[j]] = [deck[j], deck[i]];
+        // Add number cards
+        for (const color of colors) {
+        deck.push({ color, value: 0, type: 'number' });
+        for (let i = 1; i <= 9; i++) {
+            deck.push({ color, value: i, type: 'number' });
+            deck.push({ color, value: i, type: 'number' });
         }
+        // Action cards: skip, reverse, draw2 (2 each)
+        for (let j = 0; j < 2; j++) {
+            deck.push({ color, type: 'skip' });
+            deck.push({ color, type: 'reverse' });
+            deck.push({ color, type: 'draw2' });
+        }
+        }
+    
+        // Wild cards (4 wild, 4 wildDraw4)
+        for (let i = 0; i < 4; i++) {
+        deck.push({ type: 'wild' });
+        deck.push({ type: 'wildDraw4' });
+        }
+    
         return deck;
     }
     
-    // Assign cards to players and notify them
-    function startGame(game) {
-        let deck = shuffleDeck(createDeck());
-        game.players.forEach(playerId => {
-            const playerCards = deck.splice(0, 7);
-            const playerSocket = io.sockets.sockets.get(playerId);
-            playerSocket.emit('receive cards', { cards: playerCards });
-        });
-        game.deck = deck;
-        game.discardPile = [];
+    // A simple shuffle function
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
     }
     
-    // Trigger game start
-    socket.on('start game', ({ gameId }) => {
-        const game = games.find(g => g.id === gameId);
-        if (game) startGame(game);
+    // Function to draw initial upcard that must be a number card
+    function drawInitialUpCard(deck) {
+        let index = deck.findIndex(card => card.type === 'number');
+        if (index === -1) {
+        // If no number card found, which is highly unlikely, just take top card
+        index = 0;
+        }
+        const upcard = deck.splice(index, 1)[0];
+        return upcard;
+    }
+    
+    // Function to deal cards to a user
+    function dealCards(deck, count) {
+        const dealt = [];
+        for (let i = 0; i < count; i++) {
+        dealt.push(deck.pop());
+        }
+        return dealt;
+    }
+    
+    // Now we modify the socket event
+    socket.on('creat playboard', ({ idgame }) => {
+        console.log(`${socket.id} connected with game ID: ${idgame}`);
+        
+        // Check if the game already exists
+        let game = onlinegames.find(g => g.id === idgame);
+    
+        if (!game) {
+            // Create a new game since it doesn't exist yet
+            let deck = createUnoDeck();
+            shuffle(deck);
+        
+            const upcard = drawInitialUpCard(deck);
+        
+            const onlinegame = {
+                id: idgame,
+                name: `OnlineGame-${onlinegames.length + 1}`,
+                cardbank: deck,    // now has 107 cards left
+                upcard: upcard,
+                currentTurnNumber:1,
+                users: []          // no users yet
+                // You might also store currentPlayerIndex or turn order here if needed.
+            };
+        
+            onlinegames.push(onlinegame);
+            game = onlinegame;
+            console.log('New online game created:', onlinegames);
+        }
+    
+        // At this point, the game exists. We add the new player to it:
+        // The new player gets 7 random cards
+        const userCards = dealCards(game.cardbank, 7);
+    
+        // The turn number is simply the length of the users array + 1 (first user = 1, second = 2, etc.)
+        const turnNumber = game.users.length + 1;
+    
+        // Add the new user to the game's user list
+        game.users.push({
+        socketId: socket.id,
+        userCards: userCards,
+        turnNumber: turnNumber
+        });
+    
+        // Now the game has at least one user. The first user to join gets turnNumber=1, meaning they go first.
+        //console.log(JSON.stringify(onlinegames, null, 2));
+
+        // If you want to notify the client about their cards, you can do that now:
+        socket.emit('initial hand', { hand: userCards, upcard: game.upcard, turnNumber: turnNumber });
+    
+        // If you want, you can also notify all players about the updated state:
+        // io.to(idgame).emit('game state update', {
+        //   upcard: game.upcard,
+        //   users: game.users.map(u => ({ socketId: u.socketId, cardCount: u.userCards.length, turnNumber: u.turnNumber }))
+        // });
     });
     
-
-
 
 
 
