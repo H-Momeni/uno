@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Uno Game</title>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
     <div id="game-container">
@@ -12,16 +12,21 @@
             <div id="discard-pile"></div>
             <div id="draw-pile"></div>
         </div>
-        <div id="player-hand">
+        <!-- <div id="player-hand">
             <h2>Your Cards</h2>
             <div id="cards-container"></div>
-        </div>
+        </div> -->
+        <div id="player-cards" class="card-container"></div>
+
         <div id="game-controls">
             <button id="draw-card-btn">Draw Card</button>
             <button id="play-card-btn" disabled>Play Card</button>
         </div>
     </div>
+    <script src="/socket.io/socket.io.js"></script>
 
-    <script src="game.js"></script>
+    <script src="/game.js"></script>
+
+    <!-- <script src="game.js"></script> -->
 </body>
 </html>

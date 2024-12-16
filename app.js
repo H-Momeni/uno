@@ -45,6 +45,7 @@ app.get('/game/:gameId', (req, res) => {
 
 let onlineUsers = {};
 let games = [];
+let onlinegames = [];
 
 
 io.on('connection', (socket) => {
@@ -118,7 +119,7 @@ io.on('connection', (socket) => {
                     game.currentPlayers--;
 
                     // If the user is the creator, mark the game for removal
-                    if (isCreator) {
+                    if (isCreator ) {
                         console.log('i am creator');
                         
                         gameToRemove = game.id;
@@ -129,14 +130,14 @@ io.on('connection', (socket) => {
         }
 
         // If the user was the creator, clean up the game
-        if (gameToRemove) {
+        if (gameToRemove  ) {
             console.log('i am here');
 
             // Find the game to remove
             const game = games.find(g => g.id === gameToRemove);
 
             // Notify all players in the game
-            if (game) {
+            if (game ) {
                 for (const playerId of game.players) {  
                     const playerSocket = io.sockets.sockets.get(playerId);
                     if (playerSocket) {
@@ -168,27 +169,55 @@ io.on('connection', (socket) => {
 
 
         const game = {
-            id: socket.id + '-' + Date.now(),
+            id: socket.id ,//?? socket id creator
             name: `Game-${games.length + 1}`,
             creator: onlineUsers[socket.id],
             currentPlayers: 1,
             maxPlayers: playersCount,
             players: [socket.id],
-            pendingRequests: []
+            pendingRequests: [],
+            status:'waiting'
         };
         games.push(game);
 
         // Log the current state of the games array
-        console.log('Current games:', games);
+        // console.log('Current games:', games);
 
         io.emit('update game list', games);
     });
+
+    // Assuming onlinegames is an array accessible in this scope
+    socket.on('creat playboard', ({ idgame }) => {
+        console.log(`${socket.id} connected with game ID: ${idgame}`);
+        
+        // Check if the game already exists
+        let game = onlinegames.find(g => g.id === idgame);
+
+        if (game) {
+            // Game already exists, just add the new player's socket ID
+            game.players.push(socket.id);
+            console.log('Online game updated:', onlinegames);
+        } else {
+            // Create a new game since it doesn't exist yet
+            const onlinegame = {
+                id: idgame,
+                name: `OnlineGame-${onlinegames.length + 1}`,
+                players: [socket.id],
+            };
+            onlinegames.push(onlinegame);
+            console.log('New online game created:', onlinegames);
+        }
+
+        // If you want, you can emit the updated game list to all clients
+        // io.emit('Online game list', onlinegames);
+    });
+
 
     // Handle join game requests
     socket.on('join game request', ({ gameId }) => {
         const game = games.find(g => g.id === gameId);
         if (game) {
-            console.log(`i can find game ${game.name}`);
+           // console.log(`i can find game ${game.name}`);
             game.pendingRequests.push(socket.id);
             const creatorSocket = io.sockets.sockets.get(game.players[0]);
             creatorSocket.emit('join request', { gameId, requesterId:socket.id, username:onlineUsers[socket.id]  });
@@ -202,10 +231,15 @@ io.on('connection', (socket) => {
             game.players.push(requesterId);
             game.currentPlayers++;
             if (game.currentPlayers === game.maxPlayers) {
+                game.status = 'Full';
                 game.players.forEach(playerId => {
                     const playerSocket = io.sockets.sockets.get(playerId);
                     playerSocket.emit('start game', { gameId });
                 });
+                // game.players = []; // Reset the players array
+                console.log(`Game ${gameId} has started. Players list has been cleared.`);
+                console.log('Current games:', games);
+
             }
             io.to(requesterId).emit('join request response', { message: 'You have been added to the game!' });
             io.emit('update game list', games);

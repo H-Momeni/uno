@@ -134,6 +134,9 @@ function showJoinRequestDialog(gameId, requesterId,username) {
 }
 
 socket.on('start game', ({ gameId }) => {
+    
+    localStorage.setItem('idgame', gameId);
+
     window.location.href = `/game/${gameId}`;
 });
 
