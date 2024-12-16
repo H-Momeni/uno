@@ -310,6 +310,7 @@ io.on('connection', (socket) => {
             onlinegames.push(onlinegame);
             game = onlinegame;
             console.log('New online game created:', onlinegames);
+            // socket.emit('player hand');
         }
     
         // At this point, the game exists. We add the new player to it:
@@ -330,7 +331,7 @@ io.on('connection', (socket) => {
         //console.log(JSON.stringify(onlinegames, null, 2));
 
         // If you want to notify the client about their cards, you can do that now:
-        socket.emit('initial hand', { hand: userCards, upcard: game.upcard, turnNumber: turnNumber });
+        socket.emit('initial hand', { hand: userCards, upcard: game.upcard, turnNumber: turnNumber, currentTurnNumber:game.currentTurnNumber });
     
         // If you want, you can also notify all players about the updated state:
         // io.to(idgame).emit('game state update', {
