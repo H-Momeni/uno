@@ -64,7 +64,7 @@ io.on('connection', (socket) => {
     app.post('/signup', async (req, res) => {
         const { username, password } = req.body;
         try {
-            
+
             const user = new User({ username, password });
             await user.save();
             res.status(201).send('User created successfully');
@@ -79,7 +79,7 @@ io.on('connection', (socket) => {
         const { username, password } = req.body;
         try {
             const user = await User.findOne({ username, password });
-            if (user ) {
+            if (user) {
                 res.status(200).send('Login successful');
             } else {
                 res.status(400).send('Invalid credentials');
@@ -105,10 +105,10 @@ io.on('connection', (socket) => {
             // Check if the disconnected user is in the current game's players
             for (let i = 0; i < game.players.length; i++) {
                 if (game.players[i] === socket.id) {
-                    console.log('online user',onlineUsers);
-                    
+                    console.log('online user', onlineUsers);
+
                     console.log(`${game.creator}==${onlineUsers[socket.id]}`);
-                    
+
                     // Determine if the user is the creator
                     if (game.creator === onlineUsers[socket.id]) {
                         isCreator = true;
@@ -119,9 +119,9 @@ io.on('connection', (socket) => {
                     game.currentPlayers--;
 
                     // If the user is the creator, mark the game for removal
-                    if (isCreator ) {
+                    if (isCreator) {
                         console.log('i am creator');
-                        
+
                         gameToRemove = game.id;
                     }
                     break;
@@ -130,15 +130,15 @@ io.on('connection', (socket) => {
         }
 
         // If the user was the creator, clean up the game
-        if (gameToRemove  ) {
+        if (gameToRemove) {
             console.log('i am here');
 
             // Find the game to remove
             const game = games.find(g => g.id === gameToRemove);
 
             // Notify all players in the game
-            if (game ) {
-                for (const playerId of game.players) {  
+            if (game) {
+                for (const playerId of game.players) {
                     const playerSocket = io.sockets.sockets.get(playerId);
                     if (playerSocket) {
                         playerSocket.emit('game removed', {
@@ -156,7 +156,7 @@ io.on('connection', (socket) => {
         }
 
         delete onlineUsers[socket.id];
-        
+
         io.emit('update game list', games);
 
     });
@@ -164,19 +164,19 @@ io.on('connection', (socket) => {
 
     // Handle game creation
     socket.on('create game', ({ playersCount }) => {
-         console.log(`${socket.id}:is the socket`);
-         console.log(`${onlineUsers[socket.id]}:is the username`);
+        console.log(`${socket.id}:is the socket`);
+        console.log(`${onlineUsers[socket.id]}:is the username`);
 
 
         const game = {
-            id: socket.id ,//?? socket id creator
+            id: socket.id,//?? socket id creator
             name: `Game-${games.length + 1}`,
             creator: onlineUsers[socket.id],
             currentPlayers: 1,
             maxPlayers: playersCount,
             players: [socket.id],
             pendingRequests: [],
-            status:'waiting'
+            status: 'waiting'
         };
         games.push(game);
 
@@ -186,16 +186,16 @@ io.on('connection', (socket) => {
         io.emit('update game list', games);
     });
 
-   
+
 
     // Handle join game requests
     socket.on('join game request', ({ gameId }) => {
         const game = games.find(g => g.id === gameId);
         if (game) {
-           // console.log(`i can find game ${game.name}`);
+            // console.log(`i can find game ${game.name}`);
             game.pendingRequests.push(socket.id);
             const creatorSocket = io.sockets.sockets.get(game.players[0]);
-            creatorSocket.emit('join request', { gameId, requesterId:socket.id, username:onlineUsers[socket.id]  });
+            creatorSocket.emit('join request', { gameId, requesterId: socket.id, username: onlineUsers[socket.id] });
         }
     });
 
@@ -224,122 +224,277 @@ io.on('connection', (socket) => {
     });
 
 
-    
+
     // A function to create a full UNO deck of 108 cards
     function createUnoDeck() {
         const colors = ['red', 'green', 'blue', 'yellow'];
         const deck = [];
-    
+
         // Add number cards
         for (const color of colors) {
-        deck.push({ color, value: 0, type: 'number' });
-        for (let i = 1; i <= 9; i++) {
-            deck.push({ color, value: i, type: 'number' });
-            deck.push({ color, value: i, type: 'number' });
+            deck.push({ color, value: 0, type: 'number' });
+            for (let i = 1; i <= 9; i++) {
+                deck.push({ color, value: i, type: 'number' });
+                deck.push({ color, value: i, type: 'number' });
+            }
+            // Action cards: skip, reverse, draw2 (2 each)
+            for (let j = 0; j < 2; j++) {
+                deck.push({ color, type: 'skip' });
+                deck.push({ color, type: 'reverse' });
+                deck.push({ color, type: 'draw2' });
+            }
         }
-        // Action cards: skip, reverse, draw2 (2 each)
-        for (let j = 0; j < 2; j++) {
-            deck.push({ color, type: 'skip' });
-            deck.push({ color, type: 'reverse' });
-            deck.push({ color, type: 'draw2' });
-        }
-        }
-    
+
         // Wild cards (4 wild, 4 wildDraw4)
         for (let i = 0; i < 4; i++) {
-        deck.push({ type: 'wild' });
-        deck.push({ type: 'wildDraw4' });
+            deck.push({ type: 'wild' });
+            deck.push({ type: 'wildDraw4' });
         }
-    
+
         return deck;
     }
-    
+
     // A simple shuffle function
     function shuffle(array) {
         for (let i = array.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [array[i], array[j]] = [array[j], array[i]];
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
         }
         return array;
     }
-    
+
     // Function to draw initial upcard that must be a number card
     function drawInitialUpCard(deck) {
         let index = deck.findIndex(card => card.type === 'number');
         if (index === -1) {
-        // If no number card found, which is highly unlikely, just take top card
-        index = 0;
+            // If no number card found, which is highly unlikely, just take top card
+            index = 0;
         }
         const upcard = deck.splice(index, 1)[0];
         return upcard;
     }
-    
+
     // Function to deal cards to a user
     function dealCards(deck, count) {
         const dealt = [];
         for (let i = 0; i < count; i++) {
-        dealt.push(deck.pop());
+            dealt.push(deck.pop());
         }
         return dealt;
     }
-    
+
     // Now we modify the socket event
     socket.on('creat playboard', ({ idgame }) => {
         console.log(`${socket.id} connected with game ID: ${idgame}`);
-        
+
         // Check if the game already exists
         let game = onlinegames.find(g => g.id === idgame);
-    
+
         if (!game) {
             // Create a new game since it doesn't exist yet
             let deck = createUnoDeck();
             shuffle(deck);
-        
+
             const upcard = drawInitialUpCard(deck);
-        
+
             const onlinegame = {
                 id: idgame,
                 name: `OnlineGame-${onlinegames.length + 1}`,
                 cardbank: deck,    // now has 107 cards left
                 upcard: upcard,
-                currentTurnNumber:1,
+                direction: 0,
+                currentTurnNumber: 1,
                 users: []          // no users yet
                 // You might also store currentPlayerIndex or turn order here if needed.
             };
-        
+
             onlinegames.push(onlinegame);
             game = onlinegame;
             console.log('New online game created:', onlinegames);
             // socket.emit('player hand');
         }
-    
+
         // At this point, the game exists. We add the new player to it:
         // The new player gets 7 random cards
         const userCards = dealCards(game.cardbank, 7);
-    
+
         // The turn number is simply the length of the users array + 1 (first user = 1, second = 2, etc.)
         const turnNumber = game.users.length + 1;
-    
+
         // Add the new user to the game's user list
         game.users.push({
-        socketId: socket.id,
-        userCards: userCards,
-        turnNumber: turnNumber
+            socketId: socket.id,
+            userCards: userCards,
+            turnNumber: turnNumber
         });
-    
-        // Now the game has at least one user. The first user to join gets turnNumber=1, meaning they go first.
-        //console.log(JSON.stringify(onlinegames, null, 2));
 
-        // If you want to notify the client about their cards, you can do that now:
-        socket.emit('initial hand', { hand: userCards, upcard: game.upcard, turnNumber: turnNumber, currentTurnNumber:game.currentTurnNumber });
-    
-        // If you want, you can also notify all players about the updated state:
-        // io.to(idgame).emit('game state update', {
-        //   upcard: game.upcard,
-        //   users: game.users.map(u => ({ socketId: u.socketId, cardCount: u.userCards.length, turnNumber: u.turnNumber }))
-        // });
+        //console.log(JSON.stringify(onlinegames, null, 2));
+        socket.emit('initial hand', { hand: userCards, upcard: game.upcard, turnNumber: turnNumber, currentTurnNumber: game.currentTurnNumber });
+
+
     });
-    
+
+    socket.on('play card', ({ gameId, cardIndex, chosenColor }) => {
+        console.log('play card first');
+        const game = onlinegames.find(g => g.id === gameId);
+        if (!game) {
+            socket.emit('invalid move', { message: 'Game not found.' });
+            return;
+        }
+
+        // Find the current player in the game
+        const currentPlayer = game.users.find(u => u.socketId === socket.id);
+        if (!currentPlayer) {
+            socket.emit('invalid move', { message: 'You are not a player in this game.' });
+            return;
+        }
+
+        // Check if it's this player's turn
+        if (currentPlayer.turnNumber !== game.currentTurnNumber) {
+            socket.emit('invalid move', { message: 'It is not your turn.' });
+            return;
+        }
+
+        // Validate card index
+        if (cardIndex < 0 || cardIndex >= currentPlayer.userCards.length) {
+            socket.emit('invalid move', { message: 'Invalid card selection.' });
+            return;
+        }
+
+        const cardToPlay = currentPlayer.userCards[cardIndex];
+
+        // Validate that the card can be played
+        if (!canPlayCard(cardToPlay, game.upcard, game)) {
+            socket.emit('invalid move', { message: 'You cannot play this card.' });
+            return;
+        }
+
+        // If it's a wild card, apply chosen color
+        if ((cardToPlay.type === 'wild' || cardToPlay.type === 'wildDraw4') && chosenColor) {
+            cardToPlay.color = chosenColor;
+        }
+
+        // Remove the card from player's hand
+        currentPlayer.userCards.splice(cardIndex, 1);
+
+        // Place it on the discard pile (or update the upcard)
+        game.upcard = cardToPlay;
+
+        if (cardToPlay.type === 'skip' || cardToPlay.type === 'reverse' || cardToPlay.type === 'draw2' || cardToPlay.type === 'wildDraw4') {
+            // Apply any action cards effects
+            applyCardEffect(cardToPlay, game);
+        }
+
+        // Check if the player won (no cards left)
+        if (currentPlayer.userCards.length === 0) {
+            // Announce winner and handle end of game
+            io.to(gameId).emit('game over', { winner: socket.id });
+            return;
+        }
+
+        // Move to the next player's turn
+        nextPlayerTurn(game);
+
+        // Emit the updated state to all players
+        emitGameState(game);
+    });
+
+
+    // Example helper functions (you must define these according to your game's logic):
+
+    function canPlayCard(card, upcard, game) { //in hamishe dorste chon samt client check mishe mantegh ezafe shodan be cardbank piade shode
+
+        game.cardbank.push(upcard); //*
+
+        if (card.type === 'wild' || card.type === 'wildDraw4') return true;
+        if (card.type === upcard.type && card.type === 'number') {
+            return (card.color === upcard.color || card.value === upcard.value);
+        }
+        // For action cards, typically must match color
+        return (card.color === upcard.color);
+    }
+
+    function applyCardEffect(card, game) {
+        if (card.type === 'skip') {
+            const totalPlayers = game.users.length;
+            // game.currentTurnNumber = ((game.currentTurnNumber - 1 + 2) % totalPlayers) + 1;
+            if (game.direction === 0) {
+                game.currentTurnNumber = (game.currentTurnNumber % totalPlayers) + 1;
+            } else {
+                game.currentTurnNumber = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
+            }
+        } else if (card.type === 'reverse') {
+            if (game.direction === 0)
+                game.direction = 1;
+            else
+                game.direction = 0;
+        } else if (card.type === 'draw2') {
+
+            const totalPlayers = game.users.length;
+
+
+            if (game.direction === 0) {
+                let nextPlayerTurn = (game.currentTurnNumber % totalPlayers) + 1;
+            } else {
+                let nextPlayerTurn = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
+            }
+
+            // Find the next player
+            let nextPlayer = game.users.find(u => u.turnNumber === nextPlayerTurn);
+
+            // Draw 2 cards for the next player
+            let drawnCards = game.cardbank.splice(0, 2);
+            nextPlayer.userCards.push(...drawnCards);
+
+            // After the next player draws 2 cards, they lose their turn (skip them)
+            game.currentTurnNumber = nextPlayerTurn;
+        } else if (card.type === 'wildDraw4') {
+            const totalPlayers = game.users.length;
+
+
+            if (game.direction === 0) {
+                let nextPlayerTurn = (game.currentTurnNumber % totalPlayers) + 1;
+            } else {
+                let nextPlayerTurn = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
+            }
+
+            // Find the next player
+            let nextPlayer = game.users.find(u => u.turnNumber === nextPlayerTurn);
+
+            // Draw 2 cards for the next player
+            let drawnCards = game.cardbank.splice(0, 4);
+            nextPlayer.userCards.push(...drawnCards);
+
+            // After the next player draws 2 cards, they lose their turn (skip them)
+            game.currentTurnNumber = nextPlayerTurn;
+        }
+    }
+
+    function nextPlayerTurn(game) {
+        const totalPlayers = game.users.length;
+
+        if (game.direction === 0) {
+            game.currentTurnNumber = (game.currentTurnNumber % totalPlayers) + 1;
+        } else {
+            game.currentTurnNumber = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
+        }
+    }
+
+    function emitGameState(game) {
+        console.log('emit game state');
+
+        // Send updated state to each player
+        // Each player gets their own hand and the upcard
+        for (const user of game.users) {
+            io.to(user.socketId).emit('update hand', {
+                hand: user.userCards,
+                upcard: game.upcard,
+                currentTurnNumber: game.currentTurnNumber
+            });
+        }
+    }
+
+
 
 
 
