@@ -489,6 +489,7 @@ io.on('connection', (socket) => {
         nextPlayerTurn(game);
         emitGameState(game);
     });
+    
 
     function emitGameState(game) {
         console.log('emit game state');
