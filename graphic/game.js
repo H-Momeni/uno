@@ -67,6 +67,8 @@ function renderPlayerHand() {
 
 // Try to play a selected card
 function attemptPlayCard(cardIndex) {
+    document.getElementById('play-card-btn').style.display='none';
+
     console.log('card index')
     const cardToPlay = userHand[cardIndex];
 
@@ -149,12 +151,13 @@ document.getElementById('draw-card-btn').addEventListener('click', () => {
     const gameId = pathParts[pathParts.length - 1];
     if (!document.getElementById('overlay')) {
         socket.emit('draw card', { gameId: gameId });
-        document.getElementById('play-card-btn').disabled = false;
+        document.getElementById('play-card-btn').style.display='block';
     }
 });
 
 // Handle "next turn" button (play-card-btn)
 document.getElementById('play-card-btn').addEventListener('click', () => {
+    console.log('accept play btn');
     const pathParts = window.location.pathname.split('/');
     const gameId = pathParts[pathParts.length - 1];
     if (!document.getElementById('overlay')) {

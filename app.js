@@ -431,12 +431,13 @@ io.on('connection', (socket) => {
         } else if (card.type === 'draw2') {
 
             const totalPlayers = game.users.length;
+            let nextPlayerTurn
 
 
             if (game.direction === 0) {
-                let nextPlayerTurn = (game.currentTurnNumber % totalPlayers) + 1;
+                nextPlayerTurn = (game.currentTurnNumber % totalPlayers) + 1;
             } else {
-                let nextPlayerTurn = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
+                nextPlayerTurn = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
             }
 
             // Find the next player
@@ -450,12 +451,13 @@ io.on('connection', (socket) => {
             game.currentTurnNumber = nextPlayerTurn;
         } else if (card.type === 'wildDraw4') {
             const totalPlayers = game.users.length;
+            let nextPlayerTurn;
 
 
             if (game.direction === 0) {
-                let nextPlayerTurn = (game.currentTurnNumber % totalPlayers) + 1;
+                nextPlayerTurn = (game.currentTurnNumber % totalPlayers) + 1;
             } else {
-                let nextPlayerTurn = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
+                nextPlayerTurn = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
             }
 
             // Find the next player
@@ -473,12 +475,20 @@ io.on('connection', (socket) => {
     function nextPlayerTurn(game) {
         const totalPlayers = game.users.length;
 
+
         if (game.direction === 0) {
             game.currentTurnNumber = (game.currentTurnNumber % totalPlayers) + 1;
         } else {
             game.currentTurnNumber = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
         }
     }
+
+    socket.on('end turn', ({ gameId }) => {
+
+        const game = onlinegames.find(g => g.id === gameId);
+        nextPlayerTurn(game);
+        emitGameState(game);
+    });
 
     function emitGameState(game) {
         console.log('emit game state');
@@ -495,6 +505,60 @@ io.on('connection', (socket) => {
     }
 
 
+    socket.on('draw card', ({ gameId }) => {
+        const game = onlinegames.find(g => g.id === gameId);
+
+        if (!game) {
+            socket.emit('invalid move', { message: 'Game not found.' });
+            return;
+        }
+
+        // Find the current player in the game
+        const currentPlayer = game.users.find(u => u.socketId === socket.id);
+
+        if (!currentPlayer) {
+            socket.emit('invalid move', { message: 'You are not a player in this game.' });
+            return;
+        }
+
+        // Check if it's the player's turn
+        if (game.currentTurnNumber !== currentPlayer.turnNumber) {
+            socket.emit('invalid move', { message: 'It is not your turn.' });
+            return;
+        }
+
+        // Check if the cardbank is empty and refill it if needed
+        // if (game.cardbank.length === 0) {
+        //     if (game.discardPile.length > 1) {
+        //         // Refill the cardbank from the discard pile, except the last played card
+        //         const lastUpcard = game.discardPile.pop(); // Keep the top card
+        //         game.cardbank.push(...game.discardPile);   // Add the rest to the cardbank
+        //         game.discardPile = [lastUpcard];           // Reset discard pile with the last upcard
+        //         shuffle(game.cardbank);                   // Shuffle the new cardbank
+        //     } else {
+        //         // No cards left in cardbank and discard pile
+        //         socket.emit('game update', { message: 'No cards left to draw!' });
+        //         return;
+        //     }
+        // }
+
+        // Draw a card for the player
+        const drawnCard = game.cardbank.shift(); // Remove the top card from the cardbank
+        currentPlayer.userCards.push(drawnCard); // Add the card to the player's hand
+
+        // Notify the player of their updated hand
+        socket.emit('update hand', {
+            hand: currentPlayer.userCards,
+            upcard: game.upcard,
+            currentTurnNumber: game.currentTurnNumber
+        });
+
+        // Optional: Notify all players that the current player drew a card
+        // io.to(game.id).emit('player drew card', {
+        //     playerId: socket.id,
+        //     cardCount: currentPlayer.userCards.length
+        // });
+    });
 
 
 
