@@ -316,7 +316,7 @@ io.on('connection', (socket) => {
 
         // At this point, the game exists. We add the new player to it:
         // The new player gets 7 random cards
-        const userCards = dealCards(game.cardbank, 7);
+        const userCards = dealCards(game.cardbank, 1);//**************** */
 
         // The turn number is simply the length of the users array + 1 (first user = 1, second = 2, etc.)
         const turnNumber = game.users.length + 1;
@@ -384,13 +384,26 @@ io.on('connection', (socket) => {
             // Apply any action cards effects
             applyCardEffect(cardToPlay, game);
         }
+        console.log('current usercard length:' + currentPlayer.userCards.length);
+
 
         // Check if the player won (no cards left)
         if (currentPlayer.userCards.length === 0) {
-            // Announce winner and handle end of game
-            io.to(gameId).emit('game over', { winner: socket.id });
+            // Log the event for debugging
+            console.log(`Player ${socket.id} has no cards left. Game over!`);
+
+            // Notify all players in the game about the winner
+            game.users.forEach(user => {
+                io.to(user.socketId).emit('game over', {
+                    winner: socket.id,
+                });
+            });
+
+            // Optionally clean up the game state here
+            // onlinegames = onlinegames.filter(g => g.id !== game.id); // Remove finished game
             return;
         }
+
 
         // Move to the next player's turn
         nextPlayerTurn(game);
@@ -424,7 +437,12 @@ io.on('connection', (socket) => {
                 game.currentTurnNumber = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
             }
         } else if (card.type === 'reverse') {
-            if (game.direction === 0)
+            const totalPlayers = game.users.length;
+
+            if (totalPlayers == 2) {
+                game.currentTurnNumber = (game.currentTurnNumber % totalPlayers) + 1;
+            }
+            else if (game.direction === 0)
                 game.direction = 1;
             else
                 game.direction = 0;
@@ -471,9 +489,13 @@ io.on('connection', (socket) => {
             game.currentTurnNumber = nextPlayerTurn;
         }
     }
-
+    let number;
     function nextPlayerTurn(game) {
         const totalPlayers = game.users.length;
+        number++;
+
+
+
 
 
         if (game.direction === 0) {
@@ -481,6 +503,8 @@ io.on('connection', (socket) => {
         } else {
             game.currentTurnNumber = ((game.currentTurnNumber - 2 + totalPlayers) % totalPlayers) + 1;
         }
+        console.log('game.cuurentnumber:' + game.currentTurnNumber + 'number turn =>', number);
+
     }
 
     socket.on('end turn', ({ gameId }) => {
@@ -489,7 +513,7 @@ io.on('connection', (socket) => {
         nextPlayerTurn(game);
         emitGameState(game);
     });
-    
+
 
     function emitGameState(game) {
         console.log('emit game state');

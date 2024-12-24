@@ -36,9 +36,13 @@ socket.on('initial hand', ({ hand, upcard, turnNumber, currentTurnNumber }) => {
     // Check if it's this player's turn
     if (currentTurnNumber == turnNumber) {
         unfreezePage();
-        setupPlayerTurn();
     } else {
-        freezePage();
+        // Check if the page is already frozen
+        const overlay = document.getElementById('overlay');
+        if (!overlay) {
+            // If not frozen, freeze the page
+            freezePage();
+        }
     }
 });
 
@@ -67,9 +71,9 @@ function renderPlayerHand() {
 
 // Try to play a selected card
 function attemptPlayCard(cardIndex) {
-    document.getElementById('play-card-btn').style.display='none';
+    document.getElementById('play-card-btn').style.display = 'none';
 
-    console.log('card index')
+    console.log('card index');
     const cardToPlay = userHand[cardIndex];
 
     // Extract gameId from URL
@@ -81,18 +85,18 @@ function attemptPlayCard(cardIndex) {
     if (isCardPlayable(cardToPlay, currentUpcard)) {
         if (cardToPlay.type === 'wild' || cardToPlay.type === 'wildDraw4') {
             promptWildColor().then(chosenColor => {
-              socket.emit('play card', {
-                gameId: gameId,
-                cardIndex: cardIndex,
-                chosenColor: chosenColor
-              });
+                socket.emit('play card', {
+                    gameId: gameId,
+                    cardIndex: cardIndex,
+                    chosenColor: chosenColor
+                });
             });
-          } else {
+        } else {
             socket.emit('play card', {
-              gameId: gameId,
-              cardIndex: cardIndex
+                gameId: gameId,
+                cardIndex: cardIndex
             });
-          }
+        }
     } else {
         alert("You cannot play this card. It does not match the upcard.");
     }
@@ -151,7 +155,7 @@ document.getElementById('draw-card-btn').addEventListener('click', () => {
     const gameId = pathParts[pathParts.length - 1];
     if (!document.getElementById('overlay')) {
         socket.emit('draw card', { gameId: gameId });
-        document.getElementById('play-card-btn').style.display='block';
+        document.getElementById('play-card-btn').style.display = 'block';
     }
 });
 
@@ -170,6 +174,8 @@ document.getElementById('play-card-btn').addEventListener('click', () => {
 
 // This event would be sent by the server when the hand updates after drawing or playing a card
 socket.on('update hand', ({ hand, upcard, currentTurnNumber }) => {
+    console.log(`game.cuurentnumber:${currentTurnNumber}`);
+
     userHand = hand;
     currentUpcard = upcard;
     renderPlayerHand();
@@ -188,9 +194,14 @@ socket.on('update hand', ({ hand, upcard, currentTurnNumber }) => {
     // Check turn
     if (currentTurnNumber == userTurnNumber) {
         unfreezePage();
-        setupPlayerTurn();
+        // setupPlayerTurn();
     } else {
-        freezePage();
+        // Check if the page is already frozen
+        const overlay = document.getElementById('overlay');
+        if (!overlay) {
+            // If not frozen, freeze the page
+            freezePage();
+        }
     }
 });
 
@@ -198,6 +209,21 @@ socket.on('invalid move', ({ message }) => {
     // Display an error message to the user
     alert(message); // You can customize this to show a modal or a notification instead
 });
+
+socket.on('game over', ({ winner }) => {
+    console.log('Game over event received'); // Debugging
+
+    // Check if the current player is the winner
+    if (socket.id === winner) {
+        alert(`🎉 Congratulations! You have won the game, ! 🎉`);
+    } else {
+        alert(`Game Over! Another player has won the game.`);
+    }
+
+    // Redirect to a game summary or home page
+    window.location.href = '/list'; // Adjust the path as needed
+});
+
 
 
 // Function to freeze the page (show overlay)
