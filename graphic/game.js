@@ -109,18 +109,6 @@ function isCardPlayable(card, upcard) {
         return true;
     }
 
-    // Otherwise, match color or value
-    // if (card.type === 'number' && upcard.type === 'number') {
-    //     // Match number or color
-    //     return (card.color === upcard.color || card.value === upcard.value);
-    // } else {
-    //     // For action cards (skip, reverse, draw2),
-    //     // they are playable if color matches upcard color
-    //     if (card.color === upcard.color) {
-    //         return true;
-    //     }
-    // }
-
     if (card.color === upcard.color || card.value === upcard.value) {
         // Match number or color
         return true;
@@ -149,15 +137,29 @@ function promptWildColor() {
     });
 }
 
+// Define a flag to track if "Draw Card" button was clicked
+let drawCardClicked = false;
+
 // Handle "Draw Card" button click
 document.getElementById('draw-card-btn').addEventListener('click', () => {
     const pathParts = window.location.pathname.split('/');
     const gameId = pathParts[pathParts.length - 1];
     if (!document.getElementById('overlay')) {
         socket.emit('draw card', { gameId: gameId });
-        document.getElementById('play-card-btn').style.display = 'block';
+
+        // Show the Play Card button
+        const playCardButton = document.getElementById('play-card-btn');
+        playCardButton.style.display = 'block';
+
+        // Disable the Draw Card button
+        const drawCardButton = document.getElementById('draw-card-btn');
+        drawCardButton.disabled = true;
+
+        // Set the flag to true
+        drawCardClicked = true;
     }
 });
+
 
 // Handle "next turn" button (play-card-btn)
 document.getElementById('play-card-btn').addEventListener('click', () => {
@@ -229,8 +231,9 @@ socket.on('game over', ({ winner }) => {
 // Function to freeze the page (show overlay)
 function freezePage() {
     // Disable draw and next turn buttons
-    document.getElementById('draw-card-btn').disabled = true;
-    document.getElementById('play-card-btn').disabled = true;
+    // `document.getElementById('draw-card-btn').disabled = true;
+    // document.getElementById('play-card-btn').disabled = true;`
+    drawCardClicked = false;
 
     const overlay = document.createElement('div');
     overlay.id = 'overlay';
@@ -252,9 +255,13 @@ function freezePage() {
 
 // Function to unfreeze the page (remove overlay)
 function unfreezePage() {
-    // Enable buttons since it's player's turn
-    document.getElementById('draw-card-btn').disabled = false;
+    // Enable the "Next Turn" button
     document.getElementById('play-card-btn').disabled = false;
+
+    // Only enable "Draw Card" button if it hasn't been clicked yet
+    if (!drawCardClicked) {
+        document.getElementById('draw-card-btn').disabled = false;
+    }
 
     const overlay = document.getElementById('overlay');
     if (overlay) {

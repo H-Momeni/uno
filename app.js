@@ -316,7 +316,7 @@ io.on('connection', (socket) => {
 
         // At this point, the game exists. We add the new player to it:
         // The new player gets 7 random cards
-        const userCards = dealCards(game.cardbank, 1);//**************** */
+        const userCards = dealCards(game.cardbank, 7);//**************** */
 
         // The turn number is simply the length of the users array + 1 (first user = 1, second = 2, etc.)
         const turnNumber = game.users.length + 1;
@@ -415,17 +415,26 @@ io.on('connection', (socket) => {
 
     // Example helper functions (you must define these according to your game's logic):
 
-    function canPlayCard(card, upcard, game) { //in hamishe dorste chon samt client check mishe mantegh ezafe shodan be cardbank piade shode
-
-        game.cardbank.push(upcard); //*
-
+    function canPlayCard(card, upcard, game) {
+        // Add the current upcard to the cardbank (to simulate it going into the draw pile after play)
+        game.cardbank.push(upcard);
+    
+        // Wild and Wild Draw 4 are always playable
         if (card.type === 'wild' || card.type === 'wildDraw4') return true;
-        if (card.type === upcard.type && card.type === 'number') {
-            return (card.color === upcard.color || card.value === upcard.value);
+    
+        // If both the played card and the upcard are action cards with the same type (e.g., Reverse, Skip, Draw2)
+        const actionCards = ['reverse', 'skip', 'draw2'];
+        if (actionCards.includes(card.type) && card.type === upcard.type) return true;
+    
+        // If both are number cards, check for matching color or value
+        if (card.type === 'number' && upcard.type === 'number') {
+            return card.color === upcard.color || card.value === upcard.value;
         }
-        // For action cards, typically must match color
-        return (card.color === upcard.color);
+    
+        // For action cards, they can also be played if their color matches the upcard's color
+        return card.color === upcard.color;
     }
+    
 
     function applyCardEffect(card, game) {
         if (card.type === 'skip') {
