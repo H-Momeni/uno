@@ -3,11 +3,22 @@ const path = require('path');
 const mongoose = require('mongoose');
 const socketIO = require('socket.io');
 const http = require('http');
+const session = require('express-session');
 const User = require('./models/User'); // Import the User model
-
 
 const app = express();
 app.use(express.json()); // Middleware to parse JSON bodies
+
+const sessionMiddleware = session({
+    secret: 'MySecretKey',  // حتماً مقدار قوی‌تری بگذارید
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        secure: false, // اگر SSL ندارید، false بگذارید
+        // maxAge: 1000 * 60 * 60 // عمر کوکی (اختیاری)
+    }
+});
+app.use(sessionMiddleware);
 
 // Connect to MongoDB`
 const mongoURI = 'mongodb://localhost:27017/uno';
@@ -35,108 +46,117 @@ app.get('/signup', (req, res) => {
 });
 
 app.get('/list', (req, res) => {
+    if (!req.session.user) {
+        return res.redirect('/');
+    }
+    // در غیر این صورت فایل list.html را بفرست
     res.sendFile(path.join(__dirname, 'graphic/list.html'));
 });
+
 
 app.get('/game/:gameId', (req, res) => {
     res.sendFile(path.join(__dirname, 'graphic/game.html'));
 });
 
+app.post('/login', async (req, res) => {
+    const { username, password } = req.body;
+    try {
+        const user = await User.findOne({ username, password });
+        if (user) {
+            // درج اطلاعات کاربر در Session، اگر Session هم استفاده می‌کنید
+            req.session.user = {
+                username: user.username,
+            };
+            res.status(200).send('Login successful');
+        } else {
+            res.status(400).send('Invalid credentials');
+        }
+    } catch (err) {
+        console.error(err);
+        res.status(500).send('Server error');
+    }
+});
+
+// Handle user signup
+app.post('/signup', async (req, res) => {
+    const { username, password } = req.body;
+    try {
+
+        const user = new User({ username, password });
+        await user.save();
+        res.status(201).send('User created successfully');
+    } catch (err) {
+        console.error(err);
+        res.status(400).send('Error creating user');
+    }
+});
 
 let onlineUsers = {};
 let games = [];
 let onlinegames = [];
 
 
+// این تابع SessionMiddleware را به Socket.io تزریق می‌کند
+io.use((socket, next) => {
+    sessionMiddleware(socket.request, {}, next);
+});
+
+
 io.on('connection', (socket) => {
 
-    console.log('User connected:', socket.id);
+    const session = socket.request.session;
+    const user = session.user;
+    if (!user) {
+        // یعنی کسی که سشن لاگین ندارد
+        console.log('A socket connected but user not logged in.');
+        return;
+    }
 
-    // Handle user login
-    socket.on('user login', (username) => {
-        onlineUsers[socket.id] = username;
-        io.emit('online users', Object.values(onlineUsers));
-        console.log(`${username} has logged in.`);
+    console.log('A socket connected. User is:', user.username);
 
-    });
 
-    // Handle user signup
-    app.post('/signup', async (req, res) => {
-        const { username, password } = req.body;
-        try {
 
-            const user = new User({ username, password });
-            await user.save();
-            res.status(201).send('User created successfully');
-        } catch (err) {
-            console.error(err);
-            res.status(400).send('Error creating user');
-        }
-    });
 
-    // Handle user login
-    app.post('/login', async (req, res) => {
-        const { username, password } = req.body;
-        try {
-            const user = await User.findOne({ username, password });
-            if (user) {
-                res.status(200).send('Login successful');
-            } else {
-                res.status(400).send('Invalid credentials');
-            }
-        } catch (err) {
-            console.error(err);
-            res.status(500).send('Server error');
-        }
-    });
+    
 
     socket.on('disconnect', () => {
         console.log('User disconnected:', socket.id);
-        // io.emit('online users', Object.values(onlineUsers));
-        // games = games.filter(game => !game.players.includes(socket.id));
-
-
 
         let gameToRemove = null;
         let isCreator = false;
 
-        // Iterate through all games
+        // از Session بخوانید؛ ممکن است null باشد، ولی غالباً هنوز وجود دارد
+        const user = socket.request.session?.user;
+
         for (const game of games) {
-            // Check if the disconnected user is in the current game's players
-            for (let i = 0; i < game.players.length; i++) {
-                if (game.players[i] === socket.id) {
-                    console.log('online user', onlineUsers);
+            // ببینیم آیا این سوکت در لیست بازیکنان وجود دارد
+            const index = game.players.indexOf(socket.id);
+            if (index !== -1) {
+                console.log(`Player ${socket.id} is leaving game ${game.id}.`);
 
-                    console.log(`${game.creator}==${onlineUsers[socket.id]}`);
+                // اگر creator بازی با نام کاربری در سشن برابر باشد، یعنی سازنده است
+                if (game.creator === user?.username) {
+                    isCreator = true;
+                }
 
-                    // Determine if the user is the creator
-                    if (game.creator === onlineUsers[socket.id]) {
-                        isCreator = true;
-                    }
+                // بازیکن را از لیست players حذف می‌کنیم
+                game.players.splice(index, 1);
+                game.currentPlayers--;
 
-                    // Remove the user from the players list
-                    game.players.splice(i, 1);
-                    game.currentPlayers--;
-
-                    // If the user is the creator, mark the game for removal
-                    if (isCreator) {
-                        console.log('i am creator');
-
-                        gameToRemove = game.id;
-                    }
-                    break;
+                // اگر سازنده باشد، باید بازی را حذف کنیم
+                if (isCreator) {
+                    gameToRemove = game.id;
                 }
             }
         }
 
-        // If the user was the creator, clean up the game
+        // حذف کامل بازی اگر سازنده بود
         if (gameToRemove) {
-            console.log('i am here');
+            console.log(`Removing game ${gameToRemove} because the creator disconnected.`);
 
-            // Find the game to remove
+            // پیدا کردن بازی
             const game = games.find(g => g.id === gameToRemove);
-
-            // Notify all players in the game
+            // به همهٔ بازیکنان باقی‌ماندهٔ این بازی اطلاع بده
             if (game) {
                 for (const playerId of game.players) {
                     const playerSocket = io.sockets.sockets.get(playerId);
@@ -148,30 +168,31 @@ io.on('connection', (socket) => {
                     }
                 }
             }
-
-            // Remove the game from the list of games
-            games = games.filter(game => game.id !== gameToRemove);
-
-            console.log(`Game ${gameToRemove} has been removed because the creator disconnected.`);
+            // حذف از آرایهٔ games
+            games = games.filter(g => g.id !== gameToRemove);
+            console.log(`Game ${gameToRemove} has been removed.`);
         }
 
-        delete onlineUsers[socket.id];
 
         io.emit('update game list', games);
-
     });
 
 
     // Handle game creation
     socket.on('create game', ({ playersCount }) => {
         console.log(`${socket.id}:is the socket`);
-        console.log(`${onlineUsers[socket.id]}:is the username`);
+        const user = socket.request.session.user;
+        if (!user) {
+            // یعنی سشن خالی یا کاربر لاگین نکرده
+            console.log('User not logged in, cannot create game.');
+            return;
+        }
 
 
         const game = {
             id: socket.id,//?? socket id creator
             name: `Game-${games.length + 1}`,
-            creator: onlineUsers[socket.id],
+            creator: user.username,
             currentPlayers: 1,
             maxPlayers: playersCount,
             players: [socket.id],
@@ -191,13 +212,36 @@ io.on('connection', (socket) => {
     // Handle join game requests
     socket.on('join game request', ({ gameId }) => {
         const game = games.find(g => g.id === gameId);
-        if (game) {
-            // console.log(`i can find game ${game.name}`);
-            game.pendingRequests.push(socket.id);
-            const creatorSocket = io.sockets.sockets.get(game.players[0]);
-            creatorSocket.emit('join request', { gameId, requesterId: socket.id, username: onlineUsers[socket.id] });
+        if (!game) {
+            console.log('Game not found');
+            return;
         }
+
+        // استخراج نام کاربری از Session
+        const sessionUser = socket.request.session?.user;
+        if (!sessionUser) {
+            console.log('User not logged in, cannot join.');
+            return;
+        }
+
+        // پیدا کردن سوکتی که سازنده در آن قرار دارد. فرض گرفته‌ایم
+        // که سازنده همان first player یعنی game.players[0] است:
+        const creatorSocketId = game.players[0];
+        const creatorSocket = io.sockets.sockets.get(creatorSocketId);
+
+        if (!creatorSocket) {
+            console.log('Creator socket not found. Possibly disconnected.');
+            return;
+        }
+
+        // برای دسترسی به نام کاربری درخواست‌دهنده، از sessionUser.username استفاده می‌کنیم
+        creatorSocket.emit('join request', {
+            gameId,
+            requesterId: socket.id,            // ID سوکت درخواست‌دهنده
+            username: sessionUser.username     // نام کاربری درخواست‌دهنده از Session
+        });
     });
+
 
     // Handle join request responses
     socket.on('join request response', ({ gameId, requesterId, accept }) => {
@@ -316,25 +360,27 @@ io.on('connection', (socket) => {
 
         // At this point, the game exists. We add the new player to it:
         // The new player gets 7 random cards
-        const userCards = dealCards(game.cardbank, 7);//**************** */
+        const userCards = dealCards(game.cardbank, 1);//**************** */
 
         // The turn number is simply the length of the users array + 1 (first user = 1, second = 2, etc.)
         const turnNumber = game.users.length + 1;
 
-        // Add the new user to the game's user list
+        const sessionUser = socket.request.session.user;
+
         game.users.push({
             socketId: socket.id,
+            username: sessionUser.username, // اینجا نام کاربری را می‌گذاریم
             userCards: userCards,
             turnNumber: turnNumber
         });
 
-        //console.log(JSON.stringify(onlinegames, null, 2));
+        console.log(JSON.stringify(onlinegames, null, 2));
         socket.emit('initial hand', { hand: userCards, upcard: game.upcard, turnNumber: turnNumber, currentTurnNumber: game.currentTurnNumber });
 
 
     });
 
-    socket.on('play card', ({ gameId, cardIndex, chosenColor }) => {
+    socket.on('play card', async ({ gameId, cardIndex, chosenColor }) => {
         console.log('play card first');
         const game = onlinegames.find(g => g.id === gameId);
         if (!game) {
@@ -387,22 +433,47 @@ io.on('connection', (socket) => {
         console.log('current usercard length:' + currentPlayer.userCards.length);
 
 
-        // Check if the player won (no cards left)
+        // currentPlayer = یکی از اعضای game.users که socketId === socket.id
         if (currentPlayer.userCards.length === 0) {
-            // Log the event for debugging
-            console.log(`Player ${socket.id} has no cards left. Game over!`);
+            console.log(`Player ${currentPlayer.username} has no cards left. Game over!`);
+            
+            // بروزرسانی آمار در دیتابیس
+            try {
+                // اضافه کردن برد برای برنده
+                await User.findOneAndUpdate(
+                    { username: currentPlayer.username },
+                    { $inc: { wins: 1 } }
+                );
+            } catch (error) {
+                console.error('Error updating winner stats:', error);
+            }
 
-            // Notify all players in the game about the winner
-            game.users.forEach(user => {
-                io.to(user.socketId).emit('game over', {
-                    winner: socket.id,
+            // اضافه کردن باخت برای بقیه
+            for (const u of game.users) {
+                if (u.username !== currentPlayer.username) {
+                    try {
+                        await User.findOneAndUpdate(
+                            { username: u.username },
+                            { $inc: { losses: 1 } }
+                        );
+                    } catch (error) {
+                        console.error('Error updating loser stats:', error);
+                    }
+                }
+            }
+
+            game.users.forEach(u => {
+                io.to(u.socketId).emit('game over', {
+                  winnerUsername: currentPlayer.username,
+                  winnerSocketId: currentPlayer.socketId,
                 });
-            });
+              });
+              
 
-            // Optionally clean up the game state here
-            // onlinegames = onlinegames.filter(g => g.id !== game.id); // Remove finished game
+            // ...
             return;
         }
+
 
 
         // Move to the next player's turn
@@ -418,23 +489,23 @@ io.on('connection', (socket) => {
     function canPlayCard(card, upcard, game) {
         // Add the current upcard to the cardbank (to simulate it going into the draw pile after play)
         game.cardbank.push(upcard);
-    
+
         // Wild and Wild Draw 4 are always playable
         if (card.type === 'wild' || card.type === 'wildDraw4') return true;
-    
+
         // If both the played card and the upcard are action cards with the same type (e.g., Reverse, Skip, Draw2)
         const actionCards = ['reverse', 'skip', 'draw2'];
         if (actionCards.includes(card.type) && card.type === upcard.type) return true;
-    
+
         // If both are number cards, check for matching color or value
         if (card.type === 'number' && upcard.type === 'number') {
             return card.color === upcard.color || card.value === upcard.value;
         }
-    
+
         // For action cards, they can also be played if their color matches the upcard's color
         return card.color === upcard.color;
     }
-    
+
 
     function applyCardEffect(card, game) {
         if (card.type === 'skip') {

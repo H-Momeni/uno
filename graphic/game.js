@@ -212,19 +212,17 @@ socket.on('invalid move', ({ message }) => {
     alert(message); // You can customize this to show a modal or a notification instead
 });
 
-socket.on('game over', ({ winner }) => {
-    console.log('Game over event received'); // Debugging
-
-    // Check if the current player is the winner
-    if (socket.id === winner) {
-        alert(`🎉 Congratulations! You have won the game, ! 🎉`);
+socket.on('game over', ({ winnerUsername, winnerSocketId }) => {
+    // Compare socket.id if you still want to, or compare myUsername
+    if (socket.id === winnerSocketId) {
+      alert(`🎉 Congratulations! You have won the game! 🎉`);
     } else {
-        alert(`Game Over! Another player has won the game.`);
+      alert(`Game Over! Player ${winnerUsername} has won the game.`);
     }
-
-    // Redirect to a game summary or home page
-    window.location.href = '/list'; // Adjust the path as needed
-});
+  
+    window.location.href = '/list';
+  });
+  
 
 
 

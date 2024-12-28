@@ -75,18 +75,6 @@ socket.on('join request response', (data) => {
     showDialog(data.message);
 });
 
-// Emit user login event when the page loads
-document.addEventListener('DOMContentLoaded', () => {
-    const username = localStorage.getItem('username');
-    console.log(`${username} is username!!!!`);
-
-    if (username) {
-        socket.emit('user login', username);
-    } else {
-        alert('No username found. Please log in again.');
-        window.location.href = '/'; // Redirect to login page if no username is found
-    }
-});
 
 
 
